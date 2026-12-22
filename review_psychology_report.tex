@@ -1,0 +1,296 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs,tabularx,amsmath}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.7em}
+\renewcommand{\arraystretch}{1.3}
+\raggedbottom
+% Change these fields before submission.
+\newcommand{\student}{[Student name and roll number]}
+\newcommand{\department}{[Programme and department]}
+\newcommand{\institution}{[Institution]}
+\newcommand{\guide}{[Supervisor]}
+\newcommand{\submission}{[Month and year]}
+\newcommand{\unit}[1]{\clearpage\section{#1}}
+\begin{document}
+\thispagestyle{empty}
+\vspace*{23mm}
+\begin{center}
+{\large PROJECT REPORT}\par\vspace{14mm}
+{\LARGE\bfseries Predicting Star Ratings and Exploring Psychological Constructs in Refurbished Electronics Reviews\par}
+\vspace{12mm}
+{\large A review-level classification and association-rule study\par}
+\vfill
+Submitted by\par{\large\bfseries \student}\par
+\department\par\institution\par\vspace{9mm}
+Project supervisor: \guide\par
+\submission
+\end{center}
+\vfill
+
+\clearpage
+\section*{Abstract}
+A buyer can praise the cosmetic condition of a refurbished laptop while criticizing its battery life. A review records both judgments, whereas a star rating records a single decision. This project investigates how closely review text predicts that decision and which psychological constructs recur among labelled reviews with the same rating.
+
+An interim sentence-level study evaluated eight theory-based constructs on 62 held-out sentences and achieved macro-F1 of 0.4744. The later rating experiment reconstructed 3,473 complete reviews from sentence records. On a stratified holdout of 695 reviews, a class-balanced linear support vector machine (SVM) achieved 84.0\% exact accuracy, compared with 80.1\% for logistic regression. Balanced accuracy increased from 22.6\% to 43.0\%. The SVM correctly identified 31 of 44 one-star reviews and none of the 13 two-star reviews. These figures qualify the headline accuracy.
+
+A second analysis used association rules for 2,609 fully labelled reviews. A Streamlit application connects the analyses by predicting a review's rating and retrieving the individual constructs and combinations associated with that rating. For example, 192 of 314 fully labelled four-star reviews carried the competence label. The displayed association describes a group of reviews; an individual customer's psychological state cannot be inferred from that frequency alone.
+
+\textbf{Keywords:} refurbished electronics, ratings, text classification, customer reviews, TF--IDF, psychological constructs, association rules.
+
+\subsection*{Report organization}
+Sections 1--3 introduce the questions, the October interim classifier study, and the data. Sections 4--7 describe the prediction experiment and its errors. Sections 8--9 present the association analysis. Sections 10--12 cover the application, functional checks, limitations, and conclusions. The final page gives reproduction instructions and references.
+
+\unit{Research problem and objectives}
+Online star ratings allow products to be compared quickly, but omit the reasons for an evaluation. Consider an illustrative review: \emph{The screen looks new, but the battery barely lasts an hour.} The reviewer mentions two product attributes. The ultimate score depends on how strongly each attribute matters to that buyer.
+
+\subsection*{Research questions}
+\begin{enumerate}
+\item How accurately can English review text predict the customer's recorded score on a five-star scale?
+\item Which constructs and combinations recur frequently enough within each star-rating group to qualify under common association-rule thresholds?
+\item Can users trace a construct shown after a prediction back to the labelled reviews supporting that association?
+\end{enumerate}
+
+The unit of prediction is a complete review. Its target is the score recorded by the customer. The unit of interpretation for a construct rule is a group of labelled reviews sharing a score. Two reviews assigned four stars will receive the same mapped constructs, even if one discusses battery life and the other discusses price.
+
+The system supports two starting points. An analyst can select a known rating and inspect its patterns, or enter a new review and let the model choose the rating group. The second path adds prediction uncertainty to the uncertainty already present in any group-level association.
+
+\unit{Interim work: theory-aware sentence classification}
+At the interim presentation on 9 October 2026, the research question was which consumer experiences a sentence could express simultaneously \cite{interim}. A buyer might describe a financial benefit while expressing frustration. The codebook therefore allowed several binary labels per example. Annotation conflicts were reviewed and resolved.
+
+Of 500 manually annotated examples, normalization and duplicate handling yielded 487 unique sentences, all matched to the source dataset. The split assigned 350 sentences to training, 75 to validation for threshold selection, and 62 to held-out testing. Each sentence was encoded by \path{BAAI/bge-small-en-v1.5} as a 384-dimensional vector. Eight class-balanced logistic regression classifiers produced construct-specific probabilities, which were thresholded independently.
+
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Construct & Positive labels (of 500) & Test F1\\
+\midrule
+SDT: Competence & 153 & 0.483\\
+SDT: Relatedness & 42 & 0.471\\
+SET: Benefit & 92 & 0.485\\
+SET: Cost & 62 & 0.500\\
+SET: Value & 29 & 0.571\\
+Expectation Violation & 31 & 0.000\\
+Satisfaction & 228 & 0.786\\
+Frustration & 46 & 0.500\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Test macro-F1 was 0.4744, micro-F1 was 0.5765, and exact match across all eight labels was 0.2581. Satisfaction had the highest F1; expectation violation scored zero. Earlier experiments included SetFit, NSGA-II threshold optimization, and DeBERTa-v3-base. Comparative scores were not reported in the interim slides.
+
+The classifiers generated pseudo-labels for 13,283 unique unlabelled sentences. A threshold-based quality-control queue contained 10,826 sentences. A 100-sentence sample was selected and awaited manual verification at the interim milestone. The later application predicts stars for a complete review and displays associations from its rating group; the interim evaluation measured construct predictions on individual sentences.
+
+\unit{Dataset and analytical samples}
+The workbook \path{Total_Dataset.xlsx} contains 16,160 sentence rows beneath its header. The training pipeline selects four fields, separating the rating target from the text that will be available when someone enters a new review.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Field & Role in prediction experiment\\
+\midrule
+\texttt{Review\_Index} & Groups sentences belonging to one source review.\\
+\texttt{Sentence\_ID} & Supplies a numeric suffix for restoring sentence order.\\
+\texttt{Sentence} & Provides text for the reconstructed review.\\
+\texttt{Rating\_Numeric} & Supplies the recorded customer score.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Context and annotation columns are also present. The model uses only the reconstructed review text as its input. This avoids relying on annotation fields that a customer cannot provide at prediction time.
+
+\subsection*{Why the denominators differ}
+The prediction experiment retained 3,473 unique usable reviews. The rule export reports a mining sample of 2,609 fully labelled reviews. Rating prediction requires text and a customer score; mining construct associations additionally requires construct labels.
+
+The four-star export records 531 reviews, including 314 fully labelled reviews. Confidence for a construct that occurs 192 times uses 314 as its denominator. Dividing by 531 would treat reviews lacking complete annotations as though their construct status were known.
+
+\unit{Review reconstruction and experimental design}
+Required fields are checked for missing values. The numeric suffix of the sentence identifier restores order within a review. Sentences are sorted, grouped by review index, and joined. A group is retained only when its remaining sentences agree on one rating.
+
+The pipeline normalizes case and whitespace, excludes empty text, and accepts ratings from one through five. Identical normalized texts with the same score are collapsed. Texts that still occur with conflicting scores are excluded. Deduplication precedes the split, reducing the risk of evaluating the model on an identical training example.
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Experimental unit & Count\\
+\midrule
+Eligible complete reviews & 3,473\\
+Training partition & 2,778\\
+Held-out partition & 695\\
+Five-star reviews in the holdout & 555\\
+Other ratings in the holdout & 140\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The split used a 20\% test fraction, stratification by rating, and seed 42. Both pipelines fitted their vocabularies and classifiers on the training partition for evaluation. After comparison, the selected pipeline was refitted to all eligible reviews for deployment. Reproducing the holdout metrics therefore requires rerunning the experiment rather than scoring the final distributed model on its training data.
+
+\unit{Feature representation and prediction models}
+The logistic regression baseline represents text with TF--IDF features for individual words and adjacent word pairs. Sublinear term frequency reduces the additional weight assigned to repetitions. A vocabulary cap of 50,000 limits the size of the word feature space.
+
+The SVM pipeline combines the same word representation with character fragments of length three to five formed within word boundaries. Character features must occur in at least two training documents; their vocabulary is capped at 60,000. Character fragments allow related spellings to share features. Word pairs can preserve short expressions such as \emph{not good}.
+
+For a feature vector $x$, each star class $k$ receives a decision score:
+\[
+s_k(x)=w_k^\top x+b_k,\qquad
+\hat y=\arg\max_{k\in\{1,\ldots,5\}}s_k(x).
+\]
+Class-balanced weighting increases the penalty for training errors on underrepresented ratings. The decision scores rank candidate classes and should not be interpreted as calibrated probabilities. The underlying support-vector formulation is described by Cortes and Vapnik \cite{svm}.
+
+The comparison changes the classifier, weighting, and feature set together. The measured gain applies to the combined pipeline. A separate ablation experiment would be needed to isolate the contribution of character features or class weighting. Both methods treat stars as distinct classes during fitting, while the evaluation also measures the distance between predicted and observed stars.
+
+\unit{Overall predictive performance}
+For $n$ held-out reviews, let $y_i$ denote the recorded rating and $\hat y_i$ the predicted rating. Exact accuracy counts exact matches. Mean absolute error (MAE) measures the average distance in stars:
+\[
+A=\frac1n\sum_{i=1}^{n}{\bf 1}(y_i=\hat y_i),\qquad
+\mathrm{MAE}=\frac1n\sum_{i=1}^{n}|y_i-\hat y_i|.
+\]
+Balanced accuracy is the mean of the five class-specific recalls, so each rating has the same weight.
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Method & Accuracy & Balanced accuracy & MAE\\
+\midrule
+Always predict five & 79.9\% & 20.0\% & 0.463\\
+Logistic regression & 80.1\% & 22.6\% & 0.452\\
+Balanced linear SVM & 84.0\% & 43.0\% & 0.288\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A constant five-star prediction is correct for $555/695$ reviews. Its balanced accuracy is 20\% because recall is one for the five-star category and zero for each other category. Logistic regression narrowly exceeds the constant predictor in overall accuracy.
+
+The SVM improves exact accuracy by 3.9 percentage points over logistic regression and reduces mean error by about 0.16 stars per review. The larger improvement in balanced accuracy indicates better recognition of some less common ratings. These metrics apply to the model experiment before the application's short-opinion rules were introduced. The complete rule-adjusted API has not been evaluated on a fresh holdout.
+
+\unit{Class-level results and errors}
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Stars & Test reviews & Baseline correct & SVM correct & SVM recall\\
+\midrule
+1 & 44 & 6 & 31 & 70.5\%\\
+2 & 13 & 0 & 0 & 0.0\%\\
+3 & 24 & 0 & 6 & 25.0\%\\
+4 & 59 & 0 & 14 & 23.7\%\\
+5 & 555 & 551 & 533 & 96.0\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Across one- through four-star reviews, the SVM recovered 45 additional correct predictions. At five stars, correct predictions fell by 18. The net gain was 27. This breakdown explains how a model can improve overall while making additional mistakes in its strongest category.
+
+The largest improvement occurred at one star, where recall rose from 6/44 to 31/44. Two-star reviews remain a weakness. With only 13 such reviews in the test set, one additional correct decision would change estimated recall by about 7.7 percentage points. The observed failure warrants investigation, but the small group limits the precision of future performance estimates.
+
+Recall does not show where a mistaken prediction went. Predicting one star for a two-star review is a smaller ordinal error than predicting five. Neither class recall nor overall MAE reconstructs a confusion matrix. A follow-up evaluation should preserve individual held-out predictions and examine errors between adjacent ratings, especially for reviews that contain both praise and complaints.
+
+\unit{Association-rule methodology}
+The rule antecedent is a rating $R$ and the consequent $C$ is a construct or combination of constructs. The project uses exported Apriori rules \cite{apriori}. Let $N$ be the mining sample size, $n_R$ the number at a rating, $n_C$ the count carrying a consequent, and $n_{RC}$ their intersection:
+\begin{align*}
+\mathrm{support}(R,C)&=n_{RC}/N,\\
+\mathrm{confidence}(R\Rightarrow C)&=n_{RC}/n_R,\\
+\mathrm{lift}(R\Rightarrow C)&=(n_{RC}/n_R)/(n_C/N).
+\end{align*}
+
+The explorer uses minimum support of 1\% and minimum confidence of 50\%. With 2,609 labelled reviews, the support threshold requires at least 27 matches. For four stars, $n_R=314$, so the confidence threshold requires at least 157 matches. Within a rating, the application ranks available rules by lift.
+
+The export includes raw and Benjamini--Hochberg adjusted $p$-values, significance flags, and Cramer's $V$. Adjustment addresses multiple comparisons \cite{bh}. The effect size provides information about the magnitude of an association. A frequent rule can have lift near one if the consequent also appears widely at other ratings.
+
+Confidence in this table is a conditional frequency within the labelled dataset. It answers how often a construct occurs among reviews at a given rating. It does not measure the star predictor's certainty about a new review.
+
+\unit{Observed construct patterns}
+The table gives the highest-lift available rule for each rating. Cost, Benefit, and Competence abbreviate the SET and SDT identifiers used in the exported results.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}rrXrr@{}}
+\toprule
+Stars & Labelled & Consequent & Confidence & Lift\\
+\midrule
+1 & 164 & Frustration + Cost & 64.02\% & 5.354\\
+2 & 62 & Frustration + Competence & 54.84\% & 6.062\\
+3 & 124 & Cost & 58.87\% & 3.173\\
+4 & 314 & Competence & 61.15\% & 1.180\\
+5 & 1,945 & Benefit + Satisfaction & 57.89\% & 1.222\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Worked example}
+At four stars, $192/2{,}609=7.36\%$ support and $192/314=61.15\%$ confidence. Lift of 1.180 means competence appeared about 18\% more frequently in the four-star group than in the mining sample overall. Its adjusted $p$-value was about 0.00242 and Cramer's $V$ was approximately 0.069. A statistically detectable association can thus have a small effect size.
+
+No four-star combination met both thresholds in the export. The interface can show a qualifying individual construct and an empty combination section for the same rating. The two-star group illustrates a different issue: its highest lift is large, but the confidence estimate is based on just 62 labelled reviews. Both prevalence and sample size matter when comparing groups.
+
+\unit{System design and implementation}
+Offline training produces a serialized scikit-learn pipeline. Association analysis produces a CSV containing rule metrics. FastAPI serves these artifacts, and Streamlit presents two routes through the evidence.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Operation & Responsibility\\
+\midrule
+\texttt{POST /predict-rating} & Validate review text and return an estimated integer star rating.\\
+\texttt{GET /ratings/4} & Retrieve four-star individual rules, combinations, and group counts. The same route accepts other ratings.\\
+Explore a rating & Display coverage, qualifying rules, and statistical evidence for a selected rating.\\
+Analyze a review & Predict a rating from the submitted text and retrieve the rules for that group.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The text area accepts up to 20,000 characters. Each submission clears the previous prediction before the API call. A successful result is retained in session state. When a rating group contains no qualifying combination, the interface reports that outcome explicitly.
+
+The repository also contains a separate sentence-level classifier path designed for a Notebook 4 model export. The demonstrated rating-to-construct workflow uses the rating model and the rule CSV. Its displayed labels are shared by all reviews assigned to the same star group. Direct identification of constructs in a particular sentence would require a separate fitted classifier and evaluation.
+
+\unit{Demonstration and functional checks}
+In a verified application run, the review \emph{The Product is too good} received four stars. The review tab then showed competence, 192 matching reviews, 61.15\% confidence, and lift of 1.180. Selecting four stars manually showed the same underlying rule. This example checks the connection between prediction and lookup end to end.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}X X@{}}
+\toprule
+Input exercised & Observed response\\
+\midrule
+The product is too & Requested a fuller description.\\
+The product is too bad & Returned one star.\\
+The product is not bad & Returned four stars.\\
+The screen is great but the battery dies after an hour. & Returned three stars.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+An earlier response assigned four stars to \emph{The product is too bad}. The API now checks a limited class of short standalone opinions. Their polarity and negation restrict the eligible rating range; the model ranks the remaining classes. A separate check handles generic fragments. Longer, mixed reviews normally follow the learned classifier directly.
+
+These examples test application behaviour. They do not have independently recorded customer ratings and therefore cannot establish exact prediction accuracy. The held-out experiment supplies that evidence, while the functional checks establish that validation, scoring, and rule lookup work together for the tested inputs.
+
+\unit{Limitations and conclusions}
+\textbf{Class imbalance and transfer.} Five-star reviews dominate the dataset. Reporting recall by rating reveals failures hidden in exact accuracy. A future evaluation could reserve entire sources or product families for testing, which would better assess transfer beyond a random review-level split. Exact-text deduplication leaves open the possibility of near-duplicates.
+
+\textbf{Error propagation.} A three-star review assigned five stars receives five-star associations even when the database lookup is correct. Even among genuine five-star reviews, only a fraction exhibit any particular construct. Comparing mapped labels with independent review-level annotations would quantify this additional uncertainty.
+
+\textbf{Annotation coverage.} Fully labelled reviews may differ systematically from excluded reviews in length, clarity, or topic. Coverage is visible in the explorer, but the reported associations do not establish that selection was random. An annotation audit could compare included and excluded reviews and document how ambiguous cases were resolved.
+
+\textbf{Next experiment.} Additional two- and three-star examples would support more informative per-class evaluation. An ordinal model could exploit the ordering of the stars. A frozen test set, a confusion matrix, and explicit evaluation of the short-opinion rules would make the resulting system easier to compare with the current one.
+
+\textbf{Conclusion.} The combined SVM pipeline improved agreement with recorded ratings and reduced error in stars. The application makes construct associations inspectable through counts, confidence, and lift. Its practical contribution is a way to move from a new review to relevant group-level evidence while making the boundary between those two inferences visible.
+
+\clearpage
+\section*{Reproducibility and references}
+From the project root in an activated Python environment, install dependencies and launch the two services. Run the API and frontend commands in separate terminals.
+\begin{verbatim}
+python -m pip install -r requirements.txt
+python -m uvicorn backend.main:app --port 8010
+python -m streamlit run frontend/app.py
+\end{verbatim}
+To reproduce the training comparison, provide the workbook path:
+\begin{verbatim}
+python models/train_total_rating.py "path/to/Total_Dataset.xlsx"
+\end{verbatim}
+Training refits the deployed artifact. Preserve the current model separately when comparing retraining runs. The predictor is stored at \path{models/rating_predictor.joblib}. The statistical results are in \path{results/Term_Project_Apriori_Association_Rules.csv}. Serving and UI logic are in \path{backend/main.py} and \path{frontend/app.py}. A replication package should record the library versions and include the source workbook where sharing permissions allow.
+
+\begin{thebibliography}{9}
+\bibitem{interim} S. Pal. \emph{A Theory Aware Systematic Investigation of Consumer Pain Points Through Text Analytics for Refurbished Electronics Product}. Interim project presentation, 9 October 2026, slides 3--10.
+\bibitem{svm} C. Cortes and V. Vapnik. Support-vector networks. \emph{Machine Learning}, 20, 273--297, 1995. \url{https://doi.org/10.1007/BF00994018}.
+\bibitem{apriori} R. Agrawal and R. Srikant. Fast algorithms for mining association rules. In \emph{Proceedings of the 20th International Conference on Very Large Data Bases}, 487--499, 1994.
+\bibitem{bh} Y. Benjamini and Y. Hochberg. Controlling the false discovery rate: A practical and powerful approach to multiple testing. \emph{Journal of the Royal Statistical Society: Series B}, 57(1), 289--300, 1995. \url{https://doi.org/10.1111/j.2517-6161.1995.tb02031.x}.
+\end{thebibliography}
+\end{document}
